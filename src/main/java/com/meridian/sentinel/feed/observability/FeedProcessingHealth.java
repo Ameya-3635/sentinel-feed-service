@@ -64,23 +64,25 @@ public final class FeedProcessingHealth implements HealthIndicator {
         }
         boolean blocked = assigned.stream().anyMatch(blockedPartitions::contains);
         DataSource source = dataSources.getIfAvailable();
-        boolean connected = false;
+        boolean storeReady = !storeEnabled;
+        String storeStatus = storeEnabled ? "unavailable" : "disabled";
         if (storeEnabled && source != null) {
             try (Connection connection = source.getConnection()) {
-                connected = connection.isValid(validationTimeoutSeconds);
+                storeReady = connection.isValid(validationTimeoutSeconds);
+                storeStatus = storeReady ? "available" : "unavailable";
             } catch (SQLException exception) {
                 return Health.down().withDetail("store", "unavailable")
                         .withDetail("assignedPartitions", assigned.size()).build();
             }
         }
-        boolean brokerAvailable = connected && broker.isAvailable();
-        Health.Builder result = running && assignedAll && !blocked && connected && brokerAvailable
+        boolean brokerAvailable = storeReady && broker.isAvailable();
+        Health.Builder result = running && assignedAll && !blocked && storeReady && brokerAvailable
                 ? Health.up() : Health.outOfService();
         return result.withDetail("listenersRunning", running)
                 .withDetail("assignedPartitions", assigned.size())
                 .withDetail("allListenersAssigned", assignedAll)
                 .withDetail("processingBlocked", blocked)
                 .withDetail("broker", brokerAvailable ? "available" : "unavailable")
-                .withDetail("store", connected ? "available" : "unavailable").build();
+                .withDetail("store", storeStatus).build();
     }
 }

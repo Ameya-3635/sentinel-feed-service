@@ -1,11 +1,17 @@
 package com.meridian.sentinel.feed.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.util.List;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.meridian.sentinel.feed.FeedServiceApplication;
 import com.meridian.sentinel.feed.observability.FeedMetrics;
 import com.meridian.sentinel.feed.store.StoreTransactionPort;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.DescribeClusterResult;
+import org.apache.kafka.common.KafkaFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,9 +36,15 @@ class FeedActuatorHttpTest {
     private FeedMetrics metrics;
     @MockBean
     private StoreTransactionPort store;
+    @MockBean
+    private Admin admin;
 
     @Test
     void exposesMetricsAndReportsUnavailableWhenProcessingIsNotReady() {
+        var cluster = mock(DescribeClusterResult.class);
+        when(admin.describeCluster()).thenReturn(cluster);
+        when(cluster.nodes()).thenReturn(KafkaFuture.completedFuture(List.of()));
+
         metrics.received("sentinel.feed.alert");
         var metric = http.getForEntity("http://127.0.0.1:" + managementPort
                 + "/actuator/metrics/sentinel.feed.received?tag=topic:sentinel.feed.alert", JsonNode.class);

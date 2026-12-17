@@ -4,6 +4,8 @@
 
 `ContractAdapter` exposes the `ParseOutcome` and `SchemaViolation` types from `sentinel-contract` 1.0.0. `ContractLibraryAdapter` delegates to that artifact's `EnvelopeParser.parse(byte[])` and `RecordSchemaValidator.validate(modelCode, record)`; no second contract model or parser is introduced.
 
+IG-1 was verified against the locally built contract checkout and matching pack fixtures; publication of the deployment artifact remains unverified.
+
 ## Consumer processing (Phases 2-3)
 
 `FeedTopicResolver` derives the three input topics from `KafkaConventions` and applies the configured `.dual` suffix only when dual-run is enabled. Each listener creates a `FeedDelivery` retaining the raw bytes, key, headers, topic, partition, offset and timestamp. `FeedEnvelopeCoordinator` uses the contract parser for checks 1-3 and dispatches parsed records in array order. It archives a rejected envelope, persists the failure through the store, and then passes the committed result to the whole-envelope handler. The listener acknowledges only after processing returns successfully; downstream exceptions propagate without acknowledgment. Startup rejects Kafka auto-commit and non-manual listener acknowledgment modes.
@@ -28,7 +30,7 @@ The archive writer permits the three resolved dual input topics explicitly. Retr
 
 The store has mock-based tests and real-database tests for duplicate handling, rollback and partial-delivery resume. Focused feed/PostgreSQL tests also verified envelope archival and persistence before acknowledgment, partial resume and recoverable versus fatal extra-field failures. The copied-pack redelivery test migrates the database, writes rows and archive files, and mocks DLQ publication; other database tests require the schema and reference data already provisioned. Run them only against an approved, isolated database by configuring `SENTINEL_FEED_TEST_URL`, `SENTINEL_FEED_TEST_USERNAME`, `SENTINEL_FEED_TEST_PASSWORD` and `SENTINEL_FEED_TEST_ALLOW_WRITES=true` in the environment. The tests do not clean the database.
 
-The handler is called after the store transaction and outbox dispatch. A handler failure is propagated, but its other effects can still be skipped on redelivery once the delivery is complete. Do not rely on those effects as durable work. IG-2 is verified on PostgreSQL; IG-1 and Oracle verification remain open.
+The handler is called after the store transaction and outbox dispatch. A handler failure is propagated, but its other effects can still be skipped on redelivery once the delivery is complete. Do not rely on those effects as durable work. IG-2 is verified on PostgreSQL; Oracle verification remains open.
 
 The feed service owns DLQ publication. Handlers continue receiving notifications, including existing sidecar metadata, but must not publish DLQ messages; their other effects remain post-commit and are not made durable by this design.
 

@@ -52,7 +52,44 @@ class FeedProcessingHealthTest {
     }
 
     @Test
-    void doesNotReportHealthyWithoutAssignmentOrConfiguredStore() {
+    void reportsHealthyWhenStoreIsDisabledAndListenersAreAssigned() {
+        var registry = mock(KafkaListenerEndpointRegistry.class);
+        var container = mock(MessageListenerContainer.class);
+        when(registry.getListenerContainers()).thenReturn(List.of(container));
+        when(container.isRunning()).thenReturn(true);
+        when(container.getAssignedPartitions()).thenReturn(List.of(new TopicPartition("sentinel.feed.alert", 0)));
+        var broker = mock(KafkaBrokerProbe.class);
+        when(broker.isAvailable()).thenReturn(true);
+        var beans = new DefaultListableBeanFactory();
+        var health = new FeedProcessingHealth(registry, beans.getBeanProvider(DataSource.class),
+                broker, false, 2);
+
+        assertThat(health.health().getStatus()).isEqualTo(Status.UP);
+        assertThat(health.health().getDetails()).containsEntry("store", "disabled")
+                .containsEntry("broker", "available");
+        when(broker.isAvailable()).thenReturn(false);
+        assertThat(health.health().getStatus()).isEqualTo(Status.OUT_OF_SERVICE);
+    }
+
+    @Test
+    void doesNotReportHealthyWhenEnabledStoreHasNoDataSource() {
+        var registry = mock(KafkaListenerEndpointRegistry.class);
+        var container = mock(MessageListenerContainer.class);
+        when(registry.getListenerContainers()).thenReturn(List.of(container));
+        when(container.isRunning()).thenReturn(true);
+        when(container.getAssignedPartitions()).thenReturn(List.of(new TopicPartition("sentinel.feed.alert", 0)));
+        var broker = mock(KafkaBrokerProbe.class);
+        when(broker.isAvailable()).thenReturn(true);
+        var beans = new DefaultListableBeanFactory();
+        var health = new FeedProcessingHealth(registry, beans.getBeanProvider(DataSource.class),
+                broker, true, 2);
+
+        assertThat(health.health().getStatus()).isEqualTo(Status.OUT_OF_SERVICE);
+        assertThat(health.health().getDetails()).containsEntry("store", "unavailable");
+    }
+
+    @Test
+    void doesNotReportHealthyWithoutListenersWhenStoreIsDisabled() {
         var registry = mock(KafkaListenerEndpointRegistry.class);
         var beans = new DefaultListableBeanFactory();
         var health = new FeedProcessingHealth(registry, beans.getBeanProvider(DataSource.class),

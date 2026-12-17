@@ -7,7 +7,7 @@ Executable, phase-by-phase plan for building `sentinel-feed-service` (HLD compon
 | Component | `sentinel-feed-service` (repo root `C:\Users\Riya\project-sentinel\sentinel-feed-service`) |
 | Design inputs | [LLD](./LLD_sentinel-feed-service.md), [Project_Sentinel_HLD.md](../../docs/Project_Sentinel_HLD.md), [SENTINEL_CONTEXT.md](../../docs/SENTINEL_CONTEXT.md), [brd_extracted.md](../../docs/brd_extracted.md) |
 | Mock data pack (source) | `C:\Users\Riya\project-sentinel\sentinel-pack` |
-| Plan status | Local phases 0-9 and IG-2 DONE; IG-1, IG-3 through IG-6 and QG-1 remain BLOCKED |
+| Plan status | Local phases 0-9 and IG-1/IG-2 DONE; IG-3 through IG-6 and QG-1 remain BLOCKED |
 | Effort | 38 h (LLD tasks 1-8) plus 4 h not in the LLD (2 h bootstrap and 2 h hand-over) = 42 h |
 | Precedence on conflict | BRD, then pack files, then HLD, then LLD, then this plan's decisions (section 3) |
 
@@ -104,7 +104,7 @@ The official `probe_pack.py` counts record arrays in JSON-valid JSONL lines; it 
 | OI-1 | How is the store's Spring API packaged/injected into feed service while preserving one transaction manager? | Same-process bean/library; no HTTP contract invented | Phases 1, 5; IG-2 |
 | OI-3 | Does P3 identity use `header.messageId` for all check 1-3 failures, and how is it obtained when `ParseOutcome.Rejected` exposes no candidate header ID? | User approved retaining raw SHA-256 identity and exported `UNPARSEABLE`; compare rejected-envelope outcomes as a multiset so all four remain visible. Pack/export alignment and practice-lead confirmation remain open. | Phase 7; contract/feed boundary |
 | OI-4 | Does â€œfifth failureâ€ mean five attempts or five retries? | Five total attempts: immediate attempt 1, then waits 2/5/10/20 before attempts 2-5; 40 seconds is used only if five retries are selected | Phase 6 |
-| OI-5 | How is same-event order guaranteed when multi-record envelopes have different first-record keys? | Ordered fixture publisher and converter phase barrier; bounded wait is not enabled without confirmation | Phase 7; IG-3/5 |
+| OI-5 | How is same-event order guaranteed when multi-record envelopes have different first-record keys? | The platform publisher plus topic-stage barriers did not preserve same-event order across partitions in IG-3; a production-safe ordering strategy remains undecided. Bounded wait is not enabled without confirmation | Phase 7; IG-3/5 |
 | OI-6 | Who creates `.dual` topics and configures the isolated schema/profile? | Converter creates dual topics; store/platform provide isolated schema | Phase 7; IG-5 |
 | OI-7 | What is the durable/idempotent key and failure policy for retry/DLQ sidecar publication? | At-least-once delivery with a deterministic source topic/partition/offset/record-index key; failures remain visible and unacknowledged; downstream deduplication is required and remains unverified | IG-3 |
 | OI-8 | Is the store-first state/directory callback portable beyond PostgreSQL? | User confirmed the feed/store interfaces on the store owner's behalf; focused PostgreSQL tests passed, Oracle is unverified | IG-2 |
@@ -169,8 +169,8 @@ sentinel-feed-service/
 | Phase | Name | LLD task | Hours | Depends on | Status | Gate evidence |
 |---|---|---:|---:|---|---|---|
 | 0 | Repo bootstrap and baseline | not in LLD | 2 | none | DONE | V0.1-V0.3 passed; plan lint passed with 0 errors and 0 warnings |
-| 1 | Contract/store boundaries and configuration | 1 | 4 | 0 | DONE | V1.1-V1.2 passed (6 tests); IG-1/IG-2 remain BLOCKED |
-| 2 | Kafka listeners and envelope coordination | 2 | 5 | 1 | DONE | V2.1-V2.3 passed (12 tests); IG-1/IG-2 remain BLOCKED |
+| 1 | Contract/store boundaries and configuration | 1 | 4 | 0 | DONE | V1.1-V1.2 passed (6 tests); IG-1/IG-2 subsequently verified |
+| 2 | Kafka listeners and envelope coordination | 2 | 5 | 1 | DONE | V2.1-V2.3 passed (12 tests); IG-1/IG-2 subsequently verified |
 | 3 | Duplicate, schema and source-rule routing | 3 | 5 | 2 | DONE | V3.1-V3.2 and IG-2a passed; broader IG-2 subsequently verified |
 | 4 | Stateful checks 8-12 | 4 | 6 | 3 | DONE | Ordered decisions and PostgreSQL callback, rollback and concurrency checks verified |
 | 5 | Store transaction and offset boundary | 5 | 5 | 4 | DONE | V5.1-V5.3 and scoped PostgreSQL transaction, archive and resume checks passed |
@@ -183,7 +183,7 @@ Hours check: 2 + 4 + 5 + 5 + 6 + 5 + 4 + 5 + 4 + 2 = **42**.
 
 **Execution order:** 0, 1, 2, 3, 4, 5, 6, 7, 8, 9. Each implementation phase depends on the preceding interface/behavior; phase 9 documents the verified state and open gates.
 
-**Current position:** Phase 9 DONE; local implementation and handover are complete, not release approval. Phase 8 used explicitly approved feed-specific snapshots; unchanged-pack comparisons and counterpart alignment remain open under OI-3, OI-12 and OI-13. Phases 0-9 and IG-2 are DONE on PostgreSQL; IG-1, IG-3 through IG-6 and QG-1 remain BLOCKED. Oracle remains unverified. OI-4 remains open with the five-total-attempt default.
+**Current position:** Phase 9 DONE; local implementation and handover are complete, not release approval. Phase 8 used explicitly approved feed-specific snapshots; unchanged-pack comparisons and counterpart alignment remain open under OI-3, OI-12 and OI-13. Phases 0-9 and IG-1/IG-2 are DONE; IG-3 through IG-6 and QG-1 remain BLOCKED. Oracle remains unverified. OI-4 remains open with the five-total-attempt default.
 
 ## 7. Phases
 
@@ -341,7 +341,7 @@ These gates cannot be closed with golden fixtures or stand-ins.
 
 | Gate | Needs | Run | Pass when | Status |
 |---|---|---|---|---|
-| IG-1 | `sentinel-contract` artifact | Install/build contract 1.0.0, then compile feed against its parser/model API | Real dependency resolves; checks 1-3/5 and topic conventions match contract tests | BLOCKED |
+| IG-1 | `sentinel-contract` artifact | Install/build contract 1.0.0, then compile feed against its parser/model API | Real dependency resolves; checks 1-3/5 and topic conventions match contract tests | DONE |
 | IG-2a | `sentinel-store` atomic delivery callback and feed adapter | Run duplicate, commit, rollback and partial-resume tests against an isolated PostgreSQL store, including the feed adapter | Completed delivery skips validation callback; record effects commit or roll back with progress; partial delivery resumes without duplicating effects | DONE |
 | IG-2 | `sentinel-store` owner/API and transaction manager | Agree check-4 preflight and ordered state/lookup API, package/inject store APIs, execute real record and envelope-failure transactions, inject extra-write failures | Check 4 precedes check 5; checks 8-12 retain first-failure order; progress/outcome/fact/case commit atomically where applicable; recoverable `FACT_EXTRA_FIELD` failure leaves the main record durable; fatal failure rolls back; OI-10 fact behavior is confirmed. PostgreSQL verified; Oracle unverified. | DONE |
 | IG-3 | `sentinel-platform` Kafka/database stack | Run all three topics against three partitions with two feed instances; export initial state before Hospital work; inject retry-marker and terminal-sidecar publication failures; verify downstream deduplication by stable sidecar key | Offsets advance only after DB commit; no loss/duplicate facts; initial state exactly matches all 619 rows in `expected_final_state_initial.csv`; retry/DLQ sidecars recover without loss or duplicate cases, and duplicate DLQ copies are deduplicated downstream; observed resources are component-owned | BLOCKED |
@@ -522,6 +522,11 @@ The first row is the baseline probe used to create this plan. Phase 0 is complet
 | 2026-12-15 | 9.2 / V9.2 handover and negative check | Map every LLD definition-of-done line in section 13 to evidence or an explicit blocked gate; focused `FeedConfigurationValidationTest`; start packaged dual profile without normal schema; run offset alternative without `FEED_GROUP` | Five focused tests passed. Packaged startup exited 1 with `Dual run requires valid store-schema and explicit normal-store-schema.` Missing `FEED_GROUP` exited 1 with its named diagnostic. Section 13 identifies QG-1 as blocked for an unverified complete CI/integration findings report; unresolved OIs are handed over in the runbook and section 3. |
 | 2026-12-15 | Phase 9 clean-copy cleanup | Stop the two isolated feed processes; verify exact approved container IDs, labels and exclusive volume attachments; remove only those containers, four volumes and the approved session copy; inspect inventory | Approved Phase 9 resources and copy are absent. The pre-existing `intelligent_bhabha` Kafka container remains running; no other volumes or images were removed. |
 | 2026-12-15 | Phase 9 gate | V9.1-V9.2, pre-gate plan lint and approved cleanup | Runbook and local handover pass. IG-1, IG-3 through IG-6 and QG-1 remain BLOCKED; Oracle, original-pack alignment and release readiness are not claimed. |
+| 2026-12-16 | IG-1 contract and feed verification | Build and test the real contract checkout; install its artifact into a session-isolated Maven repository; compile and test both feed copies against it; compare artifact and fixture hashes | Contract: 34 tests passed. Each feed copy: 21 focused tests passed, with no skips. The built and isolated installed artifact hashes matched; seven pack fixtures were byte-identical. IG-1 is DONE locally; deployment artifact publication is unverified. |
+| 2026-12-16 | IG-3 test authorization and setup | User approved isolated Kafka/PostgreSQL test resources, topics, schema, archive files and test data; start platform Compose services, build the published feed and load the directory with store `DirectoryCsvLoader` | Five topics had three partitions; 400 directory users loaded; two real feed instances reported UP with 5 and 4 assigned partitions. Cleanup requires separate approval. The downstream deduplicator was unavailable. |
+| 2026-12-16 | IG-3 staged publication / AT-2 | Platform `scripts\lib\kafka_tools.py publish --bootstrap 127.0.0.1:19092 --rate 10 --only <topic>`, sign then alert then breach, waiting for each group's committed offsets to reach topic end; platform `scorer\export_db.py --db postgres` and `check_state.py --stage initial` | Publisher confirmed 29/18/13 messages; all nine input partitions reached zero committed lag. Export contained 619 state rows, 1,205 outcomes and 118 cases; the unchanged AT-2 comparison FAILED with 272 field differences. The DLQ had 25 messages and 25 published outbox rows; one retry marker was observed. No failure was deliberately injected and downstream deduplication was not tested. |
+| 2026-12-16 | IG-3 ordering / audit correlation | Query `OUTCOME_LOG` by event and Kafka coordinates; read the unmatched input record without a consumer-group commit | `LG-CR-700127` and `LG-CR-700131` updates on breach partition 2 were rejected `NO_OPEN_EVENT` before their creates on partition 0, demonstrating OI-5 despite topic-stage barriers. All but one committed input delivery had matching outcome coordinates: sign partition 1 offset 8 was duplicate message `TRADEFIX-20261102-000003`; its duplicate outcome has null Kafka coordinates. Direct durable coordinate correlation for duplicates remains unresolved. |
+| 2026-12-16 | IG-3 resource handoff | Stop the two session-started feed processes; inspect named Docker resources | Feed process ports 18080-18083 were no longer listening. Isolated `sentinel-ig3-kafka-61fc6473` and `sentinel-ig3-postgres-61fc6473` remained healthy; the initializer was exited, and named volumes, topics, schema, archive and session exports were retained. Cleanup or container stop needs separate user approval. IG-3 remains BLOCKED. |
 
 ## 12. Deviation log
 
@@ -565,14 +570,14 @@ The first row is the baseline probe used to create this plan. Phase 0 is complet
 | LLD line | Evidence or open gate |
 |---|---|
 | Ordered checks 4 and 6-12 with negative cases | V3.1-V3.2, V4.1-V4.2; PostgreSQL IG-2; Oracle unverified |
-| Checks 1-3 and 5 use the contract library without duplicate schema | V1.1; real counterpart IG-1 BLOCKED |
+| Checks 1-3 and 5 use the contract library without duplicate schema | V1.1 and IG-1 contract/feed verification passed |
 | Record effects commit atomically; offset after DB commit | V5.1-V5.2 and PostgreSQL IG-2; real-platform offsets IG-3 BLOCKED |
 | Recoverable extra-field failure does not block the main record; fatal failure rolls back | V5.3 and PostgreSQL IG-2; Oracle unverified |
 | Invalid/rejected input archived and routed; no payload logging; failed persistence/DLQ recoverable | V2.2, V3.2, V6.2, V8.1 and OI-10 PostgreSQL/Kafka evidence; downstream IG-3/IG-4 BLOCKED |
 | AT-1/3/6 golden results; AT-2 exact initial state of 619 rows before Hospital; AT-7/8 real-stack evidence | V7.1 and V8.2-V8.3 passed locally using approved feed snapshots; unchanged-pack alignment and real-stack IG-3/IG-4/IG-6 BLOCKED |
 | Idempotency, partial recovery, metrics and consumer lag observable | V5.2, V7.1 and V8.1 locally; committed group lag and downstream IG-3 BLOCKED |
 | >=80% coverage and no blocker/critical findings | V8.2 line coverage 89.11%; CI/integration findings QG-1 BLOCKED |
-| Runbook and visible unresolved gates | V9.1-V9.2 and Phase 9 gate evidence; IG-1, IG-3 through IG-6 and QG-1 remain BLOCKED |
+| Runbook and visible unresolved gates | V9.1-V9.2 and Phase 9 gate evidence; IG-3 through IG-6 and QG-1 remain BLOCKED |
 
 ## 14. Risks specific to execution
 

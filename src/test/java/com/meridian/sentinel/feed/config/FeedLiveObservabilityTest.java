@@ -31,7 +31,6 @@ import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.ContextConfiguration;
 
 @EnabledIfEnvironmentVariable(named = "SENTINEL_FEED_E2E_BROKER", matches = ".+")
@@ -93,9 +92,10 @@ class FeedLiveObservabilityTest {
         assertThat(lagResponse.getBody().path("measurements").isEmpty()).isFalse();
         assertThat(http.getForEntity(healthUrl(), JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.OK);
         try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
-            var unavailable = new KafkaBrokerProbe(
-                    new KafkaAdmin(Map.of("bootstrap.servers", "127.0.0.1:" + socket.getLocalPort())), 1);
-            assertThat(unavailable.isAvailable()).isFalse();
+            try (Admin admin = Admin.create(Map.of("bootstrap.servers", "127.0.0.1:" + socket.getLocalPort()))) {
+                var unavailable = new KafkaBrokerProbe(admin, 1);
+                assertThat(unavailable.isAvailable()).isFalse();
+            }
         }
     }
 
